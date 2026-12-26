@@ -6,7 +6,7 @@ topics: ["claudecode", "claude", "hooks", "performance"]
 published: true
 ---
 
-> 検証日: 2026-09-28（仕様を公式ドキュメントで再確認）／ Claude Code 2.1.270 ／ macOS 13.7.8
+> 検証日: 2026-09-28（仕様を公式ドキュメントで再確認）／ Claude Code 2.1.281 ／ macOS 13.7.8
 
 Claude Codeのフックは、何もせずに終わるスクリプトでも、呼ばれるたびにプロセスの起動分の時間を取ります。
 またフック定義の `timeout` は秒で数えるので、ミリ秒のつもりで書くと1000倍の値になります。

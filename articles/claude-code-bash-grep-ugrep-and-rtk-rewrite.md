@@ -6,7 +6,7 @@ topics: ["claudecode", "claude", "grep", "bash"]
 published: true
 ---
 
-> 検証日: 2026-10-15 ／ Claude Code 2.1.270 ／ macOS 13.7.8
+> 検証日: 2026-10-15 ／ Claude Code 2.1.295 ／ macOS 13.7.8
 
 Claude Code の Bash ツールに打った `grep` は、そのまま `/usr/bin/grep` に届くとは限りません。
 私の環境では、シェル関数が `grep` を ugrep に差し替え、rtk（出力を圧縮する CLI のプロキシ）のフックが `ls` や `jq` を別のコマンドに書き換えていました。
@@ -70,11 +70,13 @@ rtk は無関係で、私はこの件の原因を rtk のせいだと2回取り�
 --exclude-dir=.bzr --exclude-dir=.jj --exclude-dir=.sl
 ```
 
-`-G` は BRE のモードで、繰り返し回数の指定が2つ以上並ぶと上限に当たります。
+`-G` は BRE のモードです。
+`\{0,80\}` のように大きな繰り返し回数の指定が並ぶと、ugrep の上限に当たることがあります。
 冒頭のエラーはこれでした。
 
 ただ、エラーになる場合はまだ気づけます。
-`--ignore-files` と `-I` と `--exclude-dir=.git` が常に効くので、`.git` の下、バイナリ、ignore 対象のファイルは、何も言われずに結果から消えます。
+`--ignore-files` と `-I` と `--exclude-dir=.git` が常に効くので、`.git` の下と ignore 対象のファイルは、フォルダをたどる検索（`-r`）で、何も言われずに結果から消えます。
+バイナリは、ファイルを直接指定しても消えます。
 `/usr/bin/grep` と件数が食い違っても、エラーは出ません。
 
 `ls` の確認は、rtk の PreToolUse フック（`rtk hook claude`）の返し方から来ていました。
