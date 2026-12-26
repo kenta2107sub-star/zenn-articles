@@ -6,7 +6,9 @@ topics: ["claudecode", "claude", "git", "sandbox"]
 published: true
 ---
 
-> 観測日: 2026-11-19、2026-11-21、2026-12-09、2026-12-10 ／ 記事の作成: 2026-12-17（Claude Code 2.1.270、macOS 13.7.8）
+> 観測日: 2026-11-19、2026-11-21、2026-12-09、2026-12-10 ／ 記事の作成: 2026-12-17（Claude Code 2.1.347、macOS 13.7.8）
+>
+> 2026-12-27 訂正: 枝の切り方のコマンドと、失敗したときに残る状態の説明を直しました。
 
 この記事で分かること
 
@@ -68,8 +70,10 @@ error: could not lock config file .git/config
 - 通信の失敗は、`127.0.0.1` のポートへの接続で `after 0 ms` と出る
 - 設定の失敗は、`.git/config` をロックできないと出る
 
-通信の失敗かどうかは、`curl -w '%{http_code}'` で確かめられます。
-`000` が返るなら、コードの不具合と取り違えず、中継を疑います。
+通信の失敗かどうかは、`curl -sS -o /dev/null -w '%{http_code}\n' <URL>` で確かめられます。
+`000` は、HTTP の応答を受け取れなかったという意味です。
+許可していない宛先に通信したときも `000` になるので、エラーの文面で分けます。
+`after 0 ms` なら中継を疑い、`response 403` なら、許可する宛先の一覧（`sandbox.network.allowedDomains`）に足します[^deny]。
 
 設定の失敗は、コマンドのあとの状態に出ます。
 枝が作られたか、消えたかだけを見ていると、失敗に気づけません。
@@ -90,12 +94,14 @@ git の失敗やビルドの失敗に見えても、通信の段で落ちてい�
 
 ## .git/config に書けない
 
-もう1つの失敗は、サンドボックスの書き込みの許可に `.git/config` が入っていないことから起きます。
+もう1つの失敗は、サンドボックスが `.git/config` への書き込みを止めることから起きます[^protect]。
 ロックファイル `.git/config.lock` を作れないので、設定の書き換えが失敗します。
 
 一方で、refs の書き換えは通ります。
-そのため、枝を作る、消すといった操作は成功し、設定の書き換えだけが失敗します。
-`git checkout -b` では、枝は作られたのに上流の設定で失敗して、切り替えまで進みませんでした。
+そのため、枝を作る、消すといった操作は成功し、設定の書き換えで失敗します。
+`git checkout -b` では、枝は作られたのに上流の設定で失敗して、今いる枝は切り替わりませんでした。
+このとき、作業中のファイルとステージは、もう `origin/main` の中身に替わっています。
+そのままコミットすると元の枝に混ざるので、`git switch X` で作られた枝に移ってから続けます。
 `git branch -d` では、枝は消えたのに設定の節が残りました。
 
 この失敗に当たるのは、`.git/config` を書き換える git の操作全般です。
@@ -117,15 +123,18 @@ git の失敗やビルドの失敗に見えても、通信の段で落ちてい�
 枝を切るときは、上流を付けない形にします。
 
 ```bash
-git switch -c X
+git switch --no-track -c X origin/main
 ```
+
+`origin/main` を省くと、今いる枝から切れてしまいます。
 
 `git checkout -b` を使うなら、`--no-track` を付けます。
 作ったら、`git status -sb` で枝が切り替わったかを確かめさせます。
 私は元の枝のまま作業を始めかけたので、この1行を手順に入れておくのがおすすめです。
 
-`git branch -d` のあとに残った `[branch "X"]` の節は、害が無いので放っておいてかまいません。
-消したいときは、サンドボックスの外の自分のターミナルで次を打ちます。
+`git branch -d` のあとに残った `[branch "X"]` の節は、同じ名前の枝を作り直さない限り、放っておいてかまいません。
+作り直すと、前の枝の上流をそのまま引き継ぎます。
+先に消すなら、サンドボックスの外の自分のターミナルで次を打ちます。
 
 ```bash
 git config --remove-section branch.X
@@ -133,6 +142,8 @@ git config --remove-section branch.X
 
 なお、`git fetch` は `.git/config` とは別に、中継の断りで落ちることもあります[^fetch]。
 
+[^deny]: https://code.claude.com/docs/en/sandbox-troubleshooting
+[^protect]: https://code.claude.com/docs/en/sandbox-reference
 [^fetch]: `git fetch` が落ちたら、エラーの文面がどちらの形かを先に見ます。
 
 ## まとめ
@@ -140,6 +151,6 @@ git config --remove-section branch.X
 サンドボックスの中の git や通信の失敗は、私の環境では2つの原因に分かれていました。
 
 - `127.0.0.1` のポートで `after 0 ms` と出たら、中継が接続を断っている。間を置いて3回まで試し、ビルドは自分のターミナルで打つ
-- `.git/config` をロックできないと出たら、設定の書き換えだけが失敗している。枝は `git switch -c` で上流を付けずに切り、`git status -sb` で確かめる
+- `.git/config` をロックできないと出たら、設定が書けず、操作が途中で止まっていることがある。`git status -sb` で今いる枝を確かめ、枝は `git switch --no-track -c` で上流を付けずに切る
 
-次に Claude が打った git や curl が落ちたら、コードを直す前に、エラーの文面が `after 0 ms` か `could not lock config file` かを見てください。
+次に Claude が打った git や curl が落ちたら、コードを直す前に、エラーの文面が `after 0 ms` か `response 403` か `could not lock config file` かを見てください。
